@@ -1,0 +1,42 @@
+name: Verify Cohere word timing
+on:
+  push:
+    branches: ['ci/cohere-asr-v2-timing-5b95ec8']
+permissions:
+  contents: read
+env:
+  TESTING_REMOTELY: 'true'
+  ONNXRUNTIME_NODE_INSTALL: skip
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 5b95ec84efa1c84036d79000481a4e5059fb4448
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Verify the exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "5b95ec84efa1c84036d79000481a4e5059fb4448"
+          test "$(git rev-parse 'HEAD^{tree}')" = "9c9bf9d905ab5151b51624142e99128287db8667"
+          node --version
+          pnpm --version
+          free -h
+      - run: pnpm install --frozen-lockfile
+      - name: Check formatting and generated documentation
+        run: |
+          pnpm exec prettier --check packages/transformers/src/models/cohere_asr_v2/processing_cohere_asr_v2.js packages/transformers/tests/models/cohere_asr_v2/test_processor_cohere_asr_v2.js
+          pnpm --filter @huggingface/transformers docs-generate
+          git diff --exit-code
+      - run: pnpm build
+      - name: Download the repository's local T5 fixture
+        run: |
+          git lfs install
+          git clone --depth 1 https://huggingface.co/hf-internal-testing/tiny-random-T5ForConditionalGeneration ./packages/transformers/models/hf-internal-testing/tiny-random-T5ForConditionalGeneration
+      - run: pnpm --filter @huggingface/transformers test:built
+      - run: pnpm test
